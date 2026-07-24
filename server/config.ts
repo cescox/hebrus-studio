@@ -19,7 +19,9 @@ const baseConfigSchema = z.object({
     id: z.string().min(1).max(160)
   }),
   server: z.object({
-    internalHost: z.literal("127.0.0.1"),
+    internalHost: z.ipv4().refine((v) => v !== "0.0.0.0", {
+      message: "Binding to 0.0.0.0 is not allowed — use 127.0.0.1 (loopback) or a specific interface address"
+    }),
     internalPort: z.number().int().min(1024).max(65535),
     contextTokens: positiveInt.max(1_000_000),
     maxOutputTokens: positiveInt.max(393_216),

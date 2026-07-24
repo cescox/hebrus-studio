@@ -79,10 +79,11 @@ function gatewayAuthorized(request: Request, store: ConfigStore): boolean {
   return bearer === apiKey || anthropic === apiKey;
 }
 
-function isLoopbackUrlHost(value: string): boolean {
+function isAllowedRequestHost(value: string, allowedHost: string): boolean {
   try {
     const hostname = new URL(value.includes("://") ? value : `http://${value}`).hostname.toLowerCase();
-    return hostname === "127.0.0.1" || hostname === "localhost" || hostname === "[::1]" || hostname === "::1";
+    if (hostname === "127.0.0.1" || hostname === "localhost" || hostname === "[::1]" || hostname === "::1") return true;
+    return hostname === allowedHost.toLowerCase();
   } catch {
     return false;
   }
@@ -205,7 +206,7 @@ async function relayToDs4(
   stream.pipe(response);
 }
 
-export async function createServices(port: number): Promise<AppServices> {
+export async function createServices(port: number, host: string = "127.0.0.1"): Promise<AppServices> {
   const store = await ConfigStore.open(totalmem());
   const bus = new EventBus();
   const runtime = new RuntimeManager(store, bus);
@@ -228,7 +229,7 @@ export async function createServices(port: number): Promise<AppServices> {
   });
   const activity: InferenceActivity = { stage: "idle", source: null, requestId: null, startedAt: null };
   const cpuList = cpus();
-  const gatewayBaseUrl = `http://127.0.0.1:${port}`;
+  const gatewayBaseUrl = `http://${host}:${port}`;
   const system: SystemInfo = {
     platform: platform(),
     arch: arch(),
@@ -256,7 +257,7 @@ export function makeSnapshot(services: AppServices): AppSnapshot {
   };
 }
 
-export function createApp(services: AppServices) {
+export function createApp(services: AppServices, allowedHost: string = "127.0.0.1") {
   const app = express();
   app.disable("x-powered-by");
   app.use((request, response, next) => {
@@ -264,12 +265,12 @@ export function createApp(services: AppServices) {
     response.setHeader("Referrer-Policy", "no-referrer");
     response.setHeader("X-Frame-Options", "DENY");
     response.setHeader("Content-Security-Policy", CONTENT_SECURITY_POLICY);
-    if (!isLoopbackUrlHost(request.header("host") ?? "")) {
+    if (!isAllowedRequestHost(request.header("host") ?? "", allowedHost)) {
       response.status(403).json({ error: "Host not allowed" });
       return;
     }
     const origin = request.header("origin");
-    if (origin && !isLoopbackUrlHost(origin)) {
+    if (origin && !isAllowedRequestHost(origin, allowedHost)) {
       response.status(403).json({ error: "Origin not allowed" });
       return;
     }

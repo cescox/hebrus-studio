@@ -1,15 +1,18 @@
 import { execFile } from "node:child_process";
+import { isIPv4 } from "node:net";
 import { createApp, createServices } from "./app.js";
 
 const port = Number(process.env.DSBOX_PORT || 4242);
 const host = process.env.DSBOX_HOST || "127.0.0.1";
 
-if (host !== "127.0.0.1" && host !== "localhost") {
-  throw new Error("Hebrus Studio refuses non-loopback binding. Use an SSH tunnel instead of exposing the control plane.");
+const isLoopbackName = host === "127.0.0.1" || host === "localhost";
+const isSpecificInterface = isIPv4(host) && host !== "0.0.0.0";
+if (!isLoopbackName && !isSpecificInterface) {
+  throw new Error("Hebrus Studio refuses binding to 0.0.0.0 or a non-IPv4 host. Use loopback or a specific interface address.");
 }
 
-const services = await createServices(port);
-const app = createApp(services);
+const services = await createServices(port, host);
+const app = createApp(services, host);
 const server = app.listen(port, host, (error?: Error) => {
   if (error) {
     const code = (error as NodeJS.ErrnoException).code;
